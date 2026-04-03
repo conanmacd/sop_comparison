@@ -1,0 +1,998 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>UCSF Pharmacy Comparison Explorer</title>
+  <style>
+    :root {
+      --bg: #07111f;
+      --bg2: #0c1627;
+      --panel: rgba(16, 25, 43, 0.90);
+      --panel2: rgba(19, 31, 55, 0.92);
+      --line: rgba(255,255,255,0.08);
+      --text: #e8eefc;
+      --muted: #95a3b8;
+      --accent: #7dd3fc;
+      --accent2: #a78bfa;
+      --good: #4ade80;
+      --bad: #fb7185;
+      --warn: #fbbf24;
+      --radius: 22px;
+      --shadow: 0 24px 80px rgba(0,0,0,0.35);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      font-family: var(--sans);
+      color: var(--text);
+      background:
+        radial-gradient(1200px 700px at 8% 0%, rgba(125, 211, 252, 0.17), transparent 50%),
+        radial-gradient(1000px 650px at 92% 12%, rgba(167, 139, 250, 0.18), transparent 48%),
+        linear-gradient(180deg, var(--bg), var(--bg2));
+    }
+    a { color: #bae6fd; }
+    .wrap { max-width: 1540px; margin: 0 auto; padding: 28px 22px 44px; }
+    .hero {
+      display: grid;
+      grid-template-columns: 1.45fr 0.95fr;
+      gap: 18px;
+      align-items: stretch;
+      margin-bottom: 18px;
+    }
+    .card, .panel {
+      background: linear-gradient(180deg, rgba(18, 30, 53, 0.96), rgba(12, 20, 36, 0.96));
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(14px);
+    }
+    .hero-card { padding: 28px; position: relative; overflow: hidden; }
+    .hero-card:before {
+      content: "";
+      position: absolute;
+      inset: -25% -8% auto auto;
+      width: 340px;
+      height: 340px;
+      background: radial-gradient(circle, rgba(125,211,252,0.18), transparent 65%);
+      pointer-events: none;
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 12px;
+      border: 1px solid rgba(125,211,252,0.25);
+      color: #bae6fd;
+      background: rgba(8, 47, 73, 0.35);
+      border-radius: 999px;
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-bottom: 16px;
+    }
+    h1 { margin: 0 0 10px; font-size: clamp(30px, 4vw, 50px); line-height: 1.02; }
+    .sub { margin: 0; color: var(--muted); max-width: 78ch; line-height: 1.6; font-size: 15px; }
+    .hero-meta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+    .chip {
+      padding: 10px 12px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid var(--line);
+      font-size: 13px;
+      color: #dbeafe;
+    }
+    .hero-side { display: grid; gap: 14px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .kpi {
+      padding: 18px;
+      border-radius: 18px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.03));
+      border: 1px solid var(--line);
+      min-height: 110px;
+    }
+    .kpi .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; }
+    .kpi .value { font-size: clamp(22px, 2.8vw, 36px); font-weight: 800; margin-top: 8px; }
+    .kpi .delta { margin-top: 10px; font-size: 13px; color: var(--muted); line-height: 1.45; }
+    .panel { padding: 18px; }
+    .sticky-tools { position: sticky; top: 12px; z-index: 2; }
+    .section-title {
+      display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 14px;
+    }
+    .section-title h2 { margin: 0; font-size: 18px; }
+    .section-title .note { color: var(--muted); font-size: 13px; }
+    .controls { display: grid; gap: 14px; }
+    .control-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; }
+    .field { grid-column: span 3; min-width: 0; }
+    .field.wide { grid-column: span 4; }
+    .field.xwide { grid-column: span 6; }
+    .field.full { grid-column: 1 / -1; }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+    input, select, button {
+      width: 100%;
+      border: 1px solid rgba(255,255,255,0.12);
+      background: rgba(4, 11, 22, 0.72);
+      color: var(--text);
+      border-radius: 14px;
+      padding: 12px 14px;
+      font: inherit;
+      outline: none;
+    }
+    input:focus, select:focus {
+      border-color: rgba(125,211,252,0.6);
+      box-shadow: 0 0 0 3px rgba(125,211,252,0.12);
+    }
+    button { width: auto; cursor: pointer; transition: transform 120ms ease, opacity 120ms ease, border-color 120ms ease; padding-inline: 16px; }
+    button:hover { transform: translateY(-1px); }
+    .primary { background: linear-gradient(135deg, rgba(125,211,252,0.18), rgba(167,139,250,0.18)); border-color: rgba(125,211,252,0.35); }
+    .ghost { background: rgba(255,255,255,0.04); }
+    .button-row { display: flex; flex-wrap: wrap; gap: 10px; }
+    .two-up { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .subpanel {
+      padding: 16px;
+      border-radius: 18px;
+      background: rgba(255,255,255,0.03);
+      border: 1px solid var(--line);
+    }
+    .subpanel h3 { margin: 0 0 12px; font-size: 15px; }
+    .mini-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
+    .mini-grid .field { grid-column: auto; }
+    .mini-grid .field.full { grid-column: 1 / -1; }
+    .info { color: var(--muted); font-size: 13px; line-height: 1.5; margin-top: 8px; }
+    .chart-grid { display: grid; grid-template-columns: 1.25fr 0.75fr; gap: 14px; margin-top: 16px; }
+    .chart-card { padding: 18px; }
+    .chart-stack { display: grid; gap: 14px; }
+    .chart-box {
+      padding: 14px;
+      border-radius: 18px;
+      border: 1px solid var(--line);
+      background: rgba(255,255,255,0.03);
+    }
+    .chart-head {
+      display: flex; justify-content: space-between; gap: 12px; align-items: baseline; margin-bottom: 10px;
+    }
+    .chart-head h3 { margin: 0; font-size: 15px; }
+    .chart-head .small-note { color: var(--muted); font-size: 12px; }
+    svg { width: 100%; height: 100%; display: block; }
+    .side-stack { display: grid; gap: 14px; }
+    .compare-box {
+      padding: 16px;
+      border-radius: 18px;
+      background: rgba(255,255,255,0.03);
+      border: 1px solid var(--line);
+    }
+    .compare-box h3 { margin: 0 0 10px; font-size: 15px; }
+    .metric-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+      align-items: center;
+      padding: 10px 0;
+      border-top: 1px solid rgba(255,255,255,0.06);
+    }
+    .metric-row:first-of-type { border-top: 0; }
+    .metric-row .name { color: var(--muted); font-size: 13px; }
+    .metric-row .val { font-weight: 700; font-family: var(--mono); text-align: right; }
+    .metric-row .val.small { font-size: 12px; line-height: 1.45; word-break: break-word; }
+    .table-card { margin-top: 16px; padding: 18px; }
+    .table-wrap { overflow: auto; border-radius: 18px; border: 1px solid var(--line); }
+    table { width: 100%; border-collapse: collapse; min-width: 1720px; background: rgba(255,255,255,0.02); }
+    thead th {
+      position: sticky; top: 0; background: rgba(8, 14, 24, 0.98); z-index: 1; text-align: left;
+      font-size: 12px; color: #cbd5e1; letter-spacing: 0.04em; text-transform: uppercase; padding: 12px 14px;
+      border-bottom: 1px solid var(--line);
+    }
+    tbody td {
+      padding: 12px 14px; border-bottom: 1px solid rgba(255,255,255,0.05); font-size: 14px; vertical-align: middle;
+      font-family: var(--mono); white-space: nowrap;
+    }
+    tbody tr:hover { background: rgba(255,255,255,0.03); }
+    .right { text-align: right; }
+    .pos { color: var(--good); }
+    .neg { color: var(--bad); }
+    .muted { color: var(--muted); }
+    .foot { margin-top: 18px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+    .sources {
+      display: grid; gap: 8px; margin-top: 12px; font-family: var(--mono); font-size: 12px; color: #cbd5e1;
+    }
+    .sources a { color: #bae6fd; text-decoration: none; }
+    .sources a:hover { text-decoration: underline; }
+    .inline-swatch {
+      display: inline-block; width: 10px; height: 10px; border-radius: 99px; margin-right: 8px; vertical-align: middle;
+    }
+    .subtle { color: var(--muted); font-size: 12px; }
+    .hidden { display: none !important; }
+    @media (max-width: 1120px) {
+      .hero, .chart-grid, .two-up { grid-template-columns: 1fr; }
+      .field, .field.wide, .field.xwide { grid-column: 1 / -1; }
+    }
+    @media (max-width: 640px) {
+      .wrap { padding: 16px; }
+      .hero-card, .panel, .chart-card, .table-card { padding: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hero">
+      <section class="hero-card card">
+        <div class="eyebrow">UCSF School of Pharmacy comparison model</div>
+        <h1>Interactive 14-year earnings and cost explorer</h1>
+        <p class="sub">
+          This rebuild turns the spreadsheet into a browser-native dashboard. It keeps the workbook’s
+          14-year cash-flow structure, lets you switch comparator schools, and recalculates annual cash flow,
+          cumulative position, NPV, and IRR instantly.
+        </p>
+        <div class="hero-meta">
+          <div class="chip">Workbook default: UCSF vs USC</div>
+          <div class="chip">14-year timeline</div>
+          <div class="chip">Comparator school presets</div>
+          <div class="chip">Single-file HTML</div>
+        </div>
+      </section>
+      <aside class="hero-side">
+        <div class="kpi-grid">
+          <div class="kpi">
+            <div class="label">UCSF net earnings</div>
+            <div class="value" id="kpiUcsfEarnings">-</div>
+            <div class="delta" id="kpiUcsfNetPos">-</div>
+          </div>
+          <div class="kpi">
+            <div class="label">Comparator net earnings</div>
+            <div class="value" id="kpiCompEarnings">-</div>
+            <div class="delta" id="kpiCompNetPos">-</div>
+          </div>
+          <div class="kpi">
+            <div class="label">Net earnings advantage</div>
+            <div class="value" id="kpiDiffEarnings">-</div>
+            <div class="delta" id="kpiDiffNetPos">-</div>
+          </div>
+          <div class="kpi">
+            <div class="label">IRR spread</div>
+            <div class="value" id="kpiDiffIrr">-</div>
+            <div class="delta" id="kpiDiffNpv">-</div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <section class="panel sticky-tools">
+      <div class="section-title">
+        <h2>Controls</h2>
+        <div class="note">Defaults are editable. The loan principal is auto-calculated from the school-year shortfall and the coverage percentage.</div>
+      </div>
+      <div class="controls">
+        <div class="control-grid">
+          <div class="field wide">
+            <label for="schoolSelect">Comparator school preset</label>
+            <select id="schoolSelect"></select>
+          </div>
+          <div class="field">
+            <label for="ucsfTuition">UCSF tuition / fees</label>
+            <input id="ucsfTuition" type="number" step="1" />
+          </div>
+          <div class="field">
+            <label for="ucsfInsurance">UCSF health insurance</label>
+            <input id="ucsfInsurance" type="number" step="1" />
+          </div>
+          <div class="field">
+            <label for="compTuition">Comparator tuition / fees</label>
+            <input id="compTuition" type="number" step="1" />
+          </div>
+          <div class="field">
+            <label for="compInsurance">Comparator health insurance</label>
+            <input id="compInsurance" type="number" step="1" />
+          </div>
+          <div class="field">
+            <label for="ucsfLivingExpense">UCSF living expense</label>
+            <input id="ucsfLivingExpense" type="number" step="1" />
+          </div>
+          <div class="field">
+            <label for="compLivingExpense">Comparator living expense</label>
+            <input id="compLivingExpense" type="number" step="1" />
+          </div>
+          <div class="field">
+            <label for="loanCoveragePct">Loan coverage (%)</label>
+            <input id="loanCoveragePct" type="number" step="0.1" />
+          </div>
+          <div class="field">
+            <label for="loanRate">Loan / discount rate (%)</label>
+            <input id="loanRate" type="number" step="0.1" />
+          </div>
+          <div class="field">
+            <label for="loanTerm">Loan term (years)</label>
+            <input id="loanTerm" type="number" step="1" />
+          </div>
+          <div class="field">
+            <label for="applyLoan">Apply loan payment overlay</label>
+            <select id="applyLoan">
+              <option value="no">No</option>
+              <option value="yes">Yes</option>
+            </select>
+          </div>
+          <div class="field full button-row">
+            <button class="primary" id="resetBtn">Reset to workbook defaults</button>
+            <button class="ghost" id="downloadBtn">Download JSON</button>
+          </div>
+        </div>
+        <div class="two-up">
+          <div class="subpanel">
+            <h3>UCSF grants and awards / work-intern income</h3>
+            <div class="mini-grid">
+              <div class="field wide">
+                <label for="ucsfGrantsAwards">Grants and awards</label>
+                <input id="ucsfGrantsAwards" type="number" step="1" />
+              </div>
+              <div class="field">
+                <label for="ucsfWorkIncome1">Work/intern income, year 1</label>
+                <input id="ucsfWorkIncome1" type="number" step="1" />
+              </div>
+              <div class="field">
+                <label for="ucsfWorkIncome2">Work/intern income, year 2</label>
+                <input id="ucsfWorkIncome2" type="number" step="1" />
+              </div>
+              <div class="field">
+                <label for="ucsfWorkIncome3">Work/intern income, year 3</label>
+                <input id="ucsfWorkIncome3" type="number" step="1" />
+              </div>
+            </div>
+            <div class="info">Defaults: grants and awards use the workbook default; work/intern income defaults to $0 in years 1-3.</div>
+          </div>
+          <div class="subpanel">
+            <h3>Comparator grants and awards / work-intern income</h3>
+            <div class="mini-grid">
+              <div class="field wide">
+                <label for="compGrantsAwards">Grants and awards</label>
+                <input id="compGrantsAwards" type="number" step="1" />
+              </div>
+              <div class="field">
+                <label for="compWorkIncome1">Work/intern income, year 1</label>
+                <input id="compWorkIncome1" type="number" step="1" />
+              </div>
+              <div class="field">
+                <label for="compWorkIncome2">Work/intern income, year 2</label>
+                <input id="compWorkIncome2" type="number" step="1" />
+              </div>
+              <div class="field">
+                <label for="compWorkIncome3">Work/intern income, year 3</label>
+                <input id="compWorkIncome3" type="number" step="1" />
+              </div>
+              <div class="field">
+                <label for="compWorkIncome4">Work/intern income, year 4</label>
+                <input id="compWorkIncome4" type="number" step="1" />
+              </div>
+            </div>
+            <div class="info">Defaults: grants and awards use the workbook default; work/intern income defaults to $0, $8k, $8k, and $4k in years 1-4.</div>
+          </div>
+        </div>
+
+        <div class="two-up">
+          <div class="subpanel">
+            <h3>UCSF path</h3>
+            <div class="mini-grid">
+              <div class="field">
+                <label for="ucsfPath1">Year 1 after school</label>
+                <select id="ucsfPath1">
+                  <option value="pgy1">PGY1</option>
+                  <option value="work">Work</option>
+                </select>
+              </div>
+              <div class="field hidden" id="ucsfPath2Wrap">
+                <label for="ucsfPath2">Year 2 after school</label>
+                <select id="ucsfPath2">
+                  <option value="pgy2">PGY2</option>
+                  <option value="work">Work</option>
+                </select>
+              </div>
+              <div class="field full">
+                <div class="info">PGY1 pays $65k. Work starts at $100k and follows the work ladder. If PGY1 is selected, year 2 can be PGY2 or work.</div>
+              </div>
+            </div>
+          </div>
+          <div class="subpanel">
+            <h3>Comparator path</h3>
+            <div class="mini-grid">
+              <div class="field">
+                <label for="compPath1">Year 1 after school</label>
+                <select id="compPath1">
+                  <option value="pgy1">PGY1</option>
+                  <option value="work">Work</option>
+                </select>
+              </div>
+              <div class="field hidden" id="compPath2Wrap">
+                <label for="compPath2">Year 2 after school</label>
+                <select id="compPath2">
+                  <option value="pgy2">PGY2</option>
+                  <option value="work">Work</option>
+                </select>
+              </div>
+              <div class="field full">
+                <div class="info">Comparator timing is the same, but school lasts four years, so the post-school choices begin one year later than UCSF. Defaults: year 1 $0, years 2 and 3 $8k, year 4 $4k.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+
+    <div class="chart-grid">
+      <section class="panel chart-card">
+        <div class="section-title">
+          <h2>Cash flow view</h2>
+          <div class="note"><span class="inline-swatch" style="background:#7dd3fc"></span>UCSF <span class="inline-swatch" style="background:#a78bfa;margin-left:14px"></span>Comparator</div>
+        </div>
+        <div class="chart-stack">
+          <div class="chart-box">
+            <div class="chart-head">
+              <h3>Annual net cash flow</h3>
+              <div class="small-note">Bars are annual cash flow; hover for values.</div>
+            </div>
+            <div id="barChart"></div>
+          </div>
+          <div class="chart-box">
+            <div class="chart-head">
+              <h3>Cumulative net position</h3>
+              <div class="small-note">Lines show cumulative dollars over time.</div>
+            </div>
+            <div id="lineChart"></div>
+          </div>
+        </div>
+      </section>
+      <aside class="side-stack">
+        <section class="panel compare-box">
+          <h3>Selected comparator</h3>
+          <div class="metric-row"><div class="name">School</div><div class="val" id="selectedSchool">-</div></div>
+          <div class="metric-row"><div class="name">Tuition / fees</div><div class="val" id="selectedTuition">-</div></div>
+          <div class="metric-row"><div class="name">Insurance</div><div class="val" id="selectedInsurance">-</div></div>
+          <div class="metric-row"><div class="name">Source</div><div class="val small" id="selectedSource">-</div></div>
+        </section>
+        <section class="panel compare-box">
+          <h3>Key outputs</h3>
+          <div class="metric-row"><div class="name">UCSF NPV</div><div class="val" id="npvUcsf">-</div></div>
+          <div class="metric-row"><div class="name">Comparator NPV</div><div class="val" id="npvComp">-</div></div>
+          <div class="metric-row"><div class="name">UCSF IRR</div><div class="val" id="irrUcsf">-</div></div>
+          <div class="metric-row"><div class="name">Comparator IRR</div><div class="val" id="irrComp">-</div></div>
+          <div class="metric-row"><div class="name">Loan coverage</div><div class="val" id="loanCoverageOut">-</div></div>
+          <div class="metric-row"><div class="name">UCSF loan principal</div><div class="val" id="loanUcsf">-</div></div>
+          <div class="metric-row"><div class="name">Comparator loan principal</div><div class="val" id="loanComp">-</div></div>
+          <div class="metric-row"><div class="name">14-year position gap</div><div class="val" id="positionGap">-</div></div>
+        </section>
+      </aside>
+    </div>
+
+    <section class="panel table-card">
+      <div class="section-title">
+        <h2>14-year model detail</h2>
+        <div class="note">Positive values are green. Negative values are red. Values are in dollars.</div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Year</th>
+              <th>UCSF grants & awards</th>
+              <th>UCSF work/intern income</th>
+              <th>UCSF total income</th>
+              <th>UCSF costs</th>
+              <th>UCSF net cash flow</th>
+              <th>UCSF cumulative</th>
+              <th>Comparator grants & awards</th>
+              <th>Comparator work/intern income</th>
+              <th>Comparator total income</th>
+              <th>Comparator costs</th>
+              <th>Comparator net cash flow</th>
+              <th>Comparator cumulative</th>
+              <th>Cash flow gap</th>
+              <th>Cumulative gap</th>
+            </tr>
+          </thead>
+          <tbody id="detailBody"></tbody>
+        </table>
+      </div>
+      <div class="foot">
+        This version lets you tune school costs, living expenses, grants and awards, work/intern income, and the post-school PGY/work path. Living expense defaults are $38k for UCSF and $24k for comparators. Loan principal is derived automatically from the school-year shortfall using the coverage percentage.
+        <div class="sources">
+          <div><a href="https://registrar.ucsf.edu/registration/fees/pharmacy2024" target="_blank" rel="noreferrer">UCSF registrar tuition and fees</a></div>
+          <div><a href="https://mann.usc.edu/program/doctor-of-pharmacy-pharmd/tuition-and-financial-aid/" target="_blank" rel="noreferrer">USC PharmD tuition and financial aid</a></div>
+          <div><a href="https://students.ucsd.edu/finances/fees/registration/2024-25/pharmacy.html" target="_blank" rel="noreferrer">UCSD pharmacy fees</a></div>
+          <div><a href="https://www.reg.uci.edu/fees/2024-2025/pharmd.html" target="_blank" rel="noreferrer">UCI PharmD fees</a></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const comparatorPresets = {
+      'USC': { tuition: 66032, insurance: 3040, source: 'https://mann.usc.edu/program/doctor-of-pharmacy-pharmd/tuition-and-financial-aid/' },
+      'UCSD - Resident': { tuition: 50345, insurance: 5643, source: 'https://students.ucsd.edu/finances/fees/registration/2024-25/pharmacy.html' },
+      'UCSD - Non-resident': { tuition: 62590, insurance: 5643, source: 'https://students.ucsd.edu/finances/fees/registration/2024-25/pharmacy.html' },
+      'UCI - Resident': { tuition: 50699, insurance: 6842, source: 'https://www.reg.uci.edu/fees/2024-2025/pharmd.html' },
+      'UCI - Non-resident': { tuition: 62944, insurance: 6842, source: 'https://www.reg.uci.edu/fees/2024-2025/pharmd.html' },
+      'UCSF - Resident': { tuition: 52339, insurance: 8578, source: 'https://registrar.ucsf.edu/registration/fees/pharmacy2024' },
+      'UCSF - Non-resident': { tuition: 64584, insurance: 8578, source: 'https://registrar.ucsf.edu/registration/fees/pharmacy2024' }
+    };
+
+    const defaults = {
+      ucsfTuition: 52339,
+      ucsfInsurance: 8578,
+      compTuition: 66032,
+      compInsurance: 3040,
+      ucsfLivingExpense: 38000,
+      compLivingExpense: 24000,
+      ucsfGrantsAwards: 16500,
+      compGrantsAwards: 25000,
+      ucsfWorkIncome1: 0,
+      ucsfWorkIncome2: 0,
+      ucsfWorkIncome3: 0,
+      compWorkIncome1: 0,
+      compWorkIncome2: 8000,
+      compWorkIncome3: 8000,
+      compWorkIncome4: 4000,
+      loanCoveragePct: 80,
+      loanRate: 6.5,
+      loanTerm: 10,
+      applyLoan: 'no',
+      ucsfPath1: 'pgy1',
+      ucsfPath2: 'pgy2',
+      compPath1: 'pgy1',
+      compPath2: 'pgy2',
+      comparator: 'USC'
+    };
+
+    const years = Array.from({ length: 14 }, (_, i) => i + 1);
+    const dates = [45809, 46174, 46539, 46905, 47270, 47635, 48000, 48366, 48731, 49096, 49461, 49827, 50192, 50557].map(excelSerialToDate);
+    const residencySalary = 65000;
+    const workSalaryLadder = [100000, 120000, 125000, 130000, 135000, 140000, 145000, 150000, 155000, 160000, 165000, 170000];
+
+    function excelSerialToDate(serial) {
+      return new Date(Math.floor((serial - 25569) * 86400 * 1000));
+    }
+    const el = (id) => document.getElementById(id);
+    const fmtMoney = (n) => {
+      const abs = Math.abs(Math.round(n || 0));
+      const out = new Intl.NumberFormat('en-US').format(abs);
+      return n < 0 ? `($${out})` : `$${out}`;
+    };
+    const fmtPct = (n) => `${(n * 100).toFixed(1)}%`;
+    const moneyClass = (n) => (n < 0 ? 'neg' : 'pos');
+
+    function pmt(rate, nper, pv) {
+      if (!rate || !nper || !pv) return 0;
+      return -(rate * pv) / (1 - Math.pow(1 + rate, -nper));
+    }
+    function xnpv(rate, cashflows) {
+      const t0 = dates[0].getTime();
+      return cashflows.reduce((sum, cf, i) => {
+        const yearsFromStart = (dates[i].getTime() - t0) / (365 * 24 * 3600 * 1000);
+        return sum + cf / Math.pow(1 + rate, yearsFromStart);
+      }, 0);
+    }
+    function xirr(cashflows) {
+      const hasPos = cashflows.some(v => v > 0);
+      const hasNeg = cashflows.some(v => v < 0);
+      if (!hasPos || !hasNeg) return null;
+      let lo = -0.9999;
+      let hi = 10;
+      let fLo = xnpv(lo, cashflows);
+      let fHi = xnpv(hi, cashflows);
+      if (!Number.isFinite(fLo) || !Number.isFinite(fHi)) return null;
+      for (let i = 0; i < 220; i++) {
+        const mid = (lo + hi) / 2;
+        const fMid = xnpv(mid, cashflows);
+        if (!Number.isFinite(fMid)) return null;
+        if (Math.abs(fMid) < 1e-10) return mid;
+        if ((fLo > 0 && fMid > 0) || (fLo < 0 && fMid < 0)) {
+          lo = mid;
+          fLo = fMid;
+        } else {
+          hi = mid;
+          fHi = fMid;
+        }
+      }
+      return (lo + hi) / 2;
+    }
+    function loanOverlayAnnualPayment(amount, ratePct, termYears) {
+      if (!amount || !ratePct || !termYears) return 0;
+      return Math.abs(pmt(ratePct / 100 / 12, termYears * 12, amount)) * 12;
+    }
+    function workSalaryForIndex(idx) {
+      return workSalaryLadder[Math.min(idx, workSalaryLadder.length - 1)];
+    }
+    function schoolYearValue(inputs, prefix, year) {
+      return Number(inputs[`${prefix}WorkIncome${year}`] || 0);
+    }
+    function syncPathControls(prefix) {
+      const first = el(prefix + 'Path1').value;
+      const wrap = el(prefix + 'Path2Wrap');
+      const second = el(prefix + 'Path2');
+      const enabled = first === 'pgy1';
+      wrap.classList.toggle('hidden', !enabled);
+      second.disabled = !enabled;
+    }
+    function computeLoanPrincipal(inputs, schoolYears, tuition, insurance, living, workIncomeMap) {
+      let base = 0;
+      for (let year = 1; year <= schoolYears; year++) {
+        const annualWorkIncome = workIncomeMap[year] || 0;
+        const annualCost = tuition + (year >= 2 ? insurance : 0) + living;
+        base += annualCost - annualWorkIncome;
+      }
+      return Math.max(0, base * inputs.loanCoveragePct / 100);
+    }
+    function buildPostSchoolIncome(afterSchoolYear, path1, path2, workYearIndex) {
+      if (afterSchoolYear === 1) {
+        if (path1 === 'pgy1') return { income: residencySalary, workYearIndex };
+        return { income: workSalaryForIndex(workYearIndex), workYearIndex: workYearIndex + 1 };
+      }
+      if (afterSchoolYear === 2 && path1 === 'pgy1' && path2 === 'pgy2') {
+        return { income: residencySalary, workYearIndex };
+      }
+      return { income: workSalaryForIndex(workYearIndex), workYearIndex: workYearIndex + 1 };
+    }
+
+    function buildUcsfScenario(inputs) {
+      const tuition = inputs.ucsfTuition;
+      const insurance = inputs.ucsfInsurance;
+      const living = inputs.ucsfLivingExpense;
+      const workIncomeMap = { 1: inputs.ucsfWorkIncome1, 2: inputs.ucsfWorkIncome2, 3: inputs.ucsfWorkIncome3 };
+      const loanAmount = computeLoanPrincipal(inputs, 3, tuition, insurance, living, workIncomeMap);
+      const loanPay = inputs.applyLoan === 'yes' ? loanOverlayAnnualPayment(loanAmount, inputs.loanRate, inputs.loanTerm) : 0;
+      const rows = [];
+      const cashflows = [];
+      let cum = 0;
+      let workYearIndex = 0;
+      for (let i = 0; i < years.length; i++) {
+        const year = years[i];
+        let grants = 0;
+        let workIncome = 0;
+        let postSchoolIncome = 0;
+        let costs = 0;
+        if (year <= 3) {
+          grants = inputs.ucsfGrantsAwards;
+          workIncome = schoolYearValue(inputs, 'ucsf', year);
+          costs = tuition + (year >= 2 ? insurance : 0) + living + loanPay;
+        } else {
+          const post = buildPostSchoolIncome(year - 3, inputs.ucsfPath1, inputs.ucsfPath2, workYearIndex);
+          postSchoolIncome = post.income;
+          workYearIndex = post.workYearIndex;
+          costs = loanPay;
+        }
+        const totalIncome = grants + workIncome + postSchoolIncome;
+        const net = totalIncome - costs;
+        cum += net;
+        cashflows.push(net);
+        rows.push({ year, grants, workIncome, income: totalIncome, costs, net, cum, tuition: year <= 3 ? tuition : 0, insurance: year >= 2 && year <= 3 ? insurance : 0, loanPay });
+      }
+      return {
+        rows,
+        cashflows,
+        loanAmount,
+        loanPay,
+        netEarnings: cashflows.reduce((a, b) => a + b, 0),
+        netPosition: cum,
+        npv: xnpv(inputs.loanRate / 100, cashflows),
+        irr: xirr(cashflows)
+      };
+    }
+
+    function buildComparatorScenario(inputs) {
+      const tuition = inputs.compTuition;
+      const insurance = inputs.compInsurance;
+      const living = inputs.compLivingExpense;
+      const workIncomeMap = { 1: inputs.compWorkIncome1, 2: inputs.compWorkIncome2, 3: inputs.compWorkIncome3, 4: inputs.compWorkIncome4 };
+      const loanAmount = computeLoanPrincipal(inputs, 4, tuition, insurance, living, workIncomeMap);
+      const loanPay = inputs.applyLoan === 'yes' ? loanOverlayAnnualPayment(loanAmount, inputs.loanRate, inputs.loanTerm) : 0;
+      const rows = [];
+      const cashflows = [];
+      let cum = 0;
+      let workYearIndex = 0;
+      for (let i = 0; i < years.length; i++) {
+        const year = years[i];
+        let grants = 0;
+        let workIncome = 0;
+        let postSchoolIncome = 0;
+        let costs = 0;
+        if (year <= 4) {
+          grants = inputs.compGrantsAwards;
+          workIncome = schoolYearValue(inputs, 'comp', year);
+          costs = tuition + (year >= 2 ? insurance : 0) + living + loanPay;
+        } else {
+          const post = buildPostSchoolIncome(year - 4, inputs.compPath1, inputs.compPath2, workYearIndex);
+          postSchoolIncome = post.income;
+          workYearIndex = post.workYearIndex;
+          costs = loanPay;
+        }
+        const totalIncome = grants + workIncome + postSchoolIncome;
+        const net = totalIncome - costs;
+        cum += net;
+        cashflows.push(net);
+        rows.push({ year, grants, workIncome, income: totalIncome, costs, net, cum, tuition: year <= 4 ? tuition : 0, insurance: year >= 2 && year <= 4 ? insurance : 0, loanPay });
+      }
+      return {
+        rows,
+        cashflows,
+        loanAmount,
+        loanPay,
+        netEarnings: cashflows.reduce((a, b) => a + b, 0),
+        netPosition: cum,
+        npv: xnpv(inputs.loanRate / 100, cashflows),
+        irr: xirr(cashflows)
+      };
+    }
+
+    function getInputs() {
+      return {
+        ucsfTuition: Number(el('ucsfTuition').value || 0),
+        ucsfInsurance: Number(el('ucsfInsurance').value || 0),
+        compTuition: Number(el('compTuition').value || 0),
+        compInsurance: Number(el('compInsurance').value || 0),
+        ucsfLivingExpense: Number(el('ucsfLivingExpense').value || 0),
+        compLivingExpense: Number(el('compLivingExpense').value || 0),
+        ucsfGrantsAwards: Number(el('ucsfGrantsAwards').value || 0),
+        compGrantsAwards: Number(el('compGrantsAwards').value || 0),
+        ucsfWorkIncome1: Number(el('ucsfWorkIncome1').value || 0),
+        ucsfWorkIncome2: Number(el('ucsfWorkIncome2').value || 0),
+        ucsfWorkIncome3: Number(el('ucsfWorkIncome3').value || 0),
+        compWorkIncome1: Number(el('compWorkIncome1').value || 0),
+        compWorkIncome2: Number(el('compWorkIncome2').value || 0),
+        compWorkIncome3: Number(el('compWorkIncome3').value || 0),
+        compWorkIncome4: Number(el('compWorkIncome4').value || 0),
+        loanCoveragePct: Number(el('loanCoveragePct').value || 0),
+        loanRate: Number(el('loanRate').value || 0),
+        loanTerm: Number(el('loanTerm').value || 0),
+        applyLoan: el('applyLoan').value,
+        ucsfPath1: el('ucsfPath1').value,
+        ucsfPath2: el('ucsfPath2').value,
+        compPath1: el('compPath1').value,
+        compPath2: el('compPath2').value
+      };
+    }
+
+    function getScenario() {
+      const selected = el('schoolSelect').value;
+      const preset = comparatorPresets[selected];
+      const inputs = getInputs();
+      const ucsf = buildUcsfScenario(inputs);
+      const comp = buildComparatorScenario(inputs);
+      return { selected, preset, inputs, ucsf, comp };
+    }
+
+    function padAxis(min, max) {
+      const span = max - min || 1;
+      return { min: min - span * 0.10, max: max + span * 0.10 };
+    }
+
+    function moneyTick(v) {
+      const abs = Math.abs(v);
+      if (abs >= 1000000) return '$' + (v / 1000000).toFixed(1) + 'M';
+      if (abs >= 1000) return '$' + (v / 1000).toFixed(0) + 'k';
+      return '$' + Math.round(v);
+    }
+
+    function renderBarChart(model) {
+      const series = model.ucsf.rows.map((u, i) => ({ year: years[i], u: u.net, c: model.comp.rows[i].net }));
+      const all = series.flatMap(d => [d.u, d.c]);
+      const min = Math.min(...all, 0);
+      const max = Math.max(...all, 0);
+      const { min: yMin, max: yMax } = padAxis(min, max);
+      const w = 1000, h = 360, pad = { top: 22, right: 20, bottom: 52, left: 70 };
+      const pw = w - pad.left - pad.right;
+      const ph = h - pad.top - pad.bottom;
+      const zeroY = pad.top + ((yMax) / (yMax - yMin)) * ph;
+      const groupW = pw / series.length;
+      const barW = Math.max(6, groupW * 0.28);
+      let svg = `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Annual cash flow chart">`;
+      svg += `<rect x="0" y="0" width="${w}" height="${h}" fill="rgba(255,255,255,0)"/>`;
+      const ticks = 5;
+      for (let i = 0; i <= ticks; i++) {
+        const y = pad.top + (ph / ticks) * i;
+        const val = yMax - ((y / ph) * (yMax - yMin));
+        svg += `<line x1="${pad.left}" y1="${y}" x2="${w - pad.right}" y2="${y}" stroke="rgba(255,255,255,0.07)"/>`;
+        svg += `<text x="${pad.left - 10}" y="${y + 4}" fill="#94a3b8" font-size="11" text-anchor="end">${moneyTick(val)}</text>`;
+      }
+      svg += `<line x1="${pad.left}" y1="${zeroY}" x2="${w - pad.right}" y2="${zeroY}" stroke="rgba(255,255,255,0.18)"/>`;
+      series.forEach((d, i) => {
+        const gx = pad.left + groupW * i + groupW * 0.5;
+        const uH = Math.abs((d.u / (yMax - yMin)) * ph);
+        const cH = Math.abs((d.c / (yMax - yMin)) * ph);
+        const uY = d.u >= 0 ? zeroY - uH : zeroY;
+        const cY = d.c >= 0 ? zeroY - cH : zeroY;
+        const uX = gx - barW - 3;
+        const cX = gx + 3;
+        svg += `<rect x="${uX}" y="${uY}" width="${barW}" height="${Math.max(1, uH)}" rx="4" fill="rgba(125,211,252,0.75)"><title>Year ${d.year} - UCSF: ${fmtMoney(d.u)}</title></rect>`;
+        svg += `<rect x="${cX}" y="${cY}" width="${barW}" height="${Math.max(1, cH)}" rx="4" fill="rgba(167,139,250,0.72)"><title>Year ${d.year} - Comparator: ${fmtMoney(d.c)}</title></rect>`;
+        svg += `<text x="${gx}" y="${h - 20}" fill="#94a3b8" font-size="11" text-anchor="middle">Y${d.year}</text>`;
+      });
+      svg += `<text x="${pad.left}" y="18" fill="#cbd5e1" font-size="11">Dollar scale</text>`;
+      svg += `</svg>`;
+      el('barChart').innerHTML = svg;
+    }
+
+    function renderLineChart(model) {
+      const u = model.ucsf.rows.map(r => r.cum);
+      const c = model.comp.rows.map(r => r.cum);
+      const all = u.concat(c);
+      const min = Math.min(...all, 0);
+      const max = Math.max(...all, 0);
+      const { min: yMin, max: yMax } = padAxis(min, max);
+      const w = 1000, h = 360, pad = { top: 22, right: 20, bottom: 52, left: 70 };
+      const pw = w - pad.left - pad.right;
+      const ph = h - pad.top - pad.bottom;
+      const xFor = (i) => pad.left + (pw / (years.length - 1)) * i;
+      const yFor = (v) => pad.top + (yMax - v) / (yMax - yMin) * ph;
+      let svg = `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Cumulative net position chart">`;
+      const ticks = 5;
+      for (let i = 0; i <= ticks; i++) {
+        const y = pad.top + (ph / ticks) * i;
+        const val = yMax - ((y / ph) * (yMax - yMin));
+        svg += `<line x1="${pad.left}" y1="${y}" x2="${w - pad.right}" y2="${y}" stroke="rgba(255,255,255,0.07)"/>`;
+        svg += `<text x="${pad.left - 10}" y="${y + 4}" fill="#94a3b8" font-size="11" text-anchor="end">${moneyTick(val)}</text>`;
+      }
+      const zeroY = yFor(0);
+      svg += `<line x1="${pad.left}" y1="${zeroY}" x2="${w - pad.right}" y2="${zeroY}" stroke="rgba(255,255,255,0.18)"/>`;
+      const pathFor = (arr) => arr.map((v, i) => `${i === 0 ? 'M' : 'L'} ${xFor(i).toFixed(2)} ${yFor(v).toFixed(2)}`).join(' ');
+      svg += `<path d="${pathFor(u)}" fill="none" stroke="#7dd3fc" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/>`;
+      svg += `<path d="${pathFor(c)}" fill="none" stroke="#a78bfa" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/>`;
+      u.forEach((v, i) => {
+        const x = xFor(i), y = yFor(v);
+        svg += `<circle cx="${x}" cy="${y}" r="3.5" fill="#7dd3fc"><title>Year ${years[i]} - UCSF cumulative: ${fmtMoney(v)}</title></circle>`;
+      });
+      c.forEach((v, i) => {
+        const x = xFor(i), y = yFor(v);
+        svg += `<circle cx="${x}" cy="${y}" r="3.5" fill="#a78bfa"><title>Year ${years[i]} - Comparator cumulative: ${fmtMoney(v)}</title></circle>`;
+      });
+      years.forEach((yr, i) => {
+        svg += `<text x="${xFor(i)}" y="${h - 20}" fill="#94a3b8" font-size="11" text-anchor="middle">Y${yr}</text>`;
+      });
+      svg += `</svg>`;
+      el('lineChart').innerHTML = svg;
+    }
+
+    function renderTable(model) {
+      const tbody = el('detailBody');
+      tbody.innerHTML = '';
+      model.ucsf.rows.forEach((u, idx) => {
+        const c = model.comp.rows[idx];
+        const tr = document.createElement('tr');
+        const diff = u.net - c.net;
+        const diffCum = u.cum - c.cum;
+        tr.innerHTML = `
+          <td>Year ${u.year}</td>
+          <td class="right ${moneyClass(u.grants)}">${fmtMoney(u.grants)}</td>
+          <td class="right ${moneyClass(u.workIncome)}">${fmtMoney(u.workIncome)}</td>
+          <td class="right ${moneyClass(u.income)}">${fmtMoney(u.income)}</td>
+          <td class="right ${moneyClass(-u.costs)}">${fmtMoney(-u.costs)}</td>
+          <td class="right ${moneyClass(u.net)}">${fmtMoney(u.net)}</td>
+          <td class="right ${moneyClass(u.cum)}">${fmtMoney(u.cum)}</td>
+          <td class="right ${moneyClass(c.grants)}">${fmtMoney(c.grants)}</td>
+          <td class="right ${moneyClass(c.workIncome)}">${fmtMoney(c.workIncome)}</td>
+          <td class="right ${moneyClass(c.income)}">${fmtMoney(c.income)}</td>
+          <td class="right ${moneyClass(-c.costs)}">${fmtMoney(-c.costs)}</td>
+          <td class="right ${moneyClass(c.net)}">${fmtMoney(c.net)}</td>
+          <td class="right ${moneyClass(c.cum)}">${fmtMoney(c.cum)}</td>
+          <td class="right ${moneyClass(diff)}">${fmtMoney(diff)}</td>
+          <td class="right ${moneyClass(diffCum)}">${fmtMoney(diffCum)}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function setText(id, value) {
+      el(id).textContent = value;
+    }
+
+    function update() {
+      syncPathControls('ucsf');
+      syncPathControls('comp');
+      const model = getScenario();
+      renderBarChart(model);
+      renderLineChart(model);
+      renderTable(model);
+
+      const diffEarnings = model.ucsf.netEarnings - model.comp.netEarnings;
+      const diffNpv = model.ucsf.npv - model.comp.npv;
+      const diffIrr = (model.ucsf.irr == null || model.comp.irr == null) ? null : model.ucsf.irr - model.comp.irr;
+      const diffPosition = model.ucsf.netPosition - model.comp.netPosition;
+
+      setText('kpiUcsfEarnings', fmtMoney(model.ucsf.netEarnings));
+      setText('kpiUcsfNetPos', `Net position: ${fmtMoney(model.ucsf.netPosition)}`);
+      setText('kpiCompEarnings', fmtMoney(model.comp.netEarnings));
+      setText('kpiCompNetPos', `Net position: ${fmtMoney(model.comp.netPosition)}`);
+      setText('kpiDiffEarnings', fmtMoney(diffEarnings));
+      setText('kpiDiffNetPos', `Net position gap: ${fmtMoney(diffPosition)}`);
+      setText('kpiDiffIrr', diffIrr == null ? '-' : fmtPct(diffIrr));
+      setText('kpiDiffNpv', `NPV gap: ${fmtMoney(diffNpv)}`);
+
+      setText('selectedSchool', model.selected);
+      setText('selectedTuition', fmtMoney(model.inputs.compTuition));
+      setText('selectedInsurance', fmtMoney(model.inputs.compInsurance));
+      setText('selectedSource', model.preset.source);
+      setText('npvUcsf', fmtMoney(model.ucsf.npv));
+      setText('npvComp', fmtMoney(model.comp.npv));
+      setText('irrUcsf', model.ucsf.irr == null ? '-' : fmtPct(model.ucsf.irr));
+      setText('irrComp', model.comp.irr == null ? '-' : fmtPct(model.comp.irr));
+      setText('positionGap', fmtMoney(diffPosition));
+      setText('loanUcsf', fmtMoney(model.ucsf.loanAmount));
+      setText('loanComp', fmtMoney(model.comp.loanAmount));
+      setText('loanCoverageOut', fmtPct(model.inputs.loanCoveragePct / 100));
+    }
+
+    function populate() {
+      const sel = el('schoolSelect');
+      Object.keys(comparatorPresets).forEach((name) => {
+        const opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name;
+        sel.appendChild(opt);
+      });
+      sel.value = defaults.comparator;
+      el('ucsfTuition').value = defaults.ucsfTuition;
+      el('ucsfInsurance').value = defaults.ucsfInsurance;
+      el('compTuition').value = defaults.compTuition;
+      el('compInsurance').value = defaults.compInsurance;
+      el('ucsfLivingExpense').value = defaults.ucsfLivingExpense;
+      el('compLivingExpense').value = defaults.compLivingExpense;
+      el('ucsfGrantsAwards').value = defaults.ucsfGrantsAwards;
+      el('compGrantsAwards').value = defaults.compGrantsAwards;
+      el('ucsfWorkIncome1').value = defaults.ucsfWorkIncome1;
+      el('ucsfWorkIncome2').value = defaults.ucsfWorkIncome2;
+      el('ucsfWorkIncome3').value = defaults.ucsfWorkIncome3;
+      el('compWorkIncome1').value = defaults.compWorkIncome1;
+      el('compWorkIncome2').value = defaults.compWorkIncome2;
+      el('compWorkIncome3').value = defaults.compWorkIncome3;
+      el('compWorkIncome4').value = defaults.compWorkIncome4;
+      el('loanCoveragePct').value = defaults.loanCoveragePct;
+      el('loanRate').value = defaults.loanRate;
+      el('loanTerm').value = defaults.loanTerm;
+      el('applyLoan').value = defaults.applyLoan;
+      el('ucsfPath1').value = defaults.ucsfPath1;
+      el('ucsfPath2').value = defaults.ucsfPath2;
+      el('compPath1').value = defaults.compPath1;
+      el('compPath2').value = defaults.compPath2;
+      syncPathControls('ucsf');
+      syncPathControls('comp');
+    }
+
+    function loadPreset(name) {
+      const p = comparatorPresets[name] || comparatorPresets.USC;
+      el('compTuition').value = p.tuition;
+      el('compInsurance').value = p.insurance;
+      update();
+    }
+
+    function wire() {
+      ['ucsfTuition','ucsfInsurance','compTuition','compInsurance','ucsfLivingExpense','compLivingExpense','ucsfGrantsAwards','compGrantsAwards','ucsfWorkIncome1','ucsfWorkIncome2','ucsfWorkIncome3','compWorkIncome1','compWorkIncome2','compWorkIncome3','compWorkIncome4','loanCoveragePct','loanRate','loanTerm','applyLoan','ucsfPath2','compPath2'].forEach((id) => {
+        el(id).addEventListener('input', update);
+        el(id).addEventListener('change', update);
+      });
+      ['ucsfPath1','compPath1'].forEach((id) => {
+        el(id).addEventListener('input', update);
+        el(id).addEventListener('change', update);
+      });
+      el('schoolSelect').addEventListener('change', (e) => loadPreset(e.target.value));
+      el('resetBtn').addEventListener('click', () => {
+        populate();
+        loadPreset(defaults.comparator);
+      });
+      el('downloadBtn').addEventListener('click', () => {
+        const payload = getScenario();
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'ucsf-comparison-scenario.json';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      });
+    }
+
+    populate();
+    wire();
+    loadPreset(defaults.comparator);
+    update();
+  </script>
+</body>
+
+</html>
